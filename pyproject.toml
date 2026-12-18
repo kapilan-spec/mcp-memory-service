@@ -156,6 +156,11 @@ milvus = [
     "setuptools<82",
     "mcp-memory-service[ml]",
 ]
+# HydraDB graph backend. Optional Bolt driver; the memory store is unchanged.
+# Install with: pip install 'mcp-memory-service[hydradb]'
+hydradb = [
+    "neo4j>=5.0.0",
+]
 # Full installation including all optional dependencies
 full = [
     "mcp-memory-service[sqlite,ml,dev]"

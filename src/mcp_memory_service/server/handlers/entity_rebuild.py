@@ -27,6 +27,15 @@ async def _open_graph(
     primary: Any, dry_run: bool
 ) -> AsyncIterator[GraphStorage | MilvusGraphStorage]:
     """Open the graph belonging to this server, without mutating a preview."""
+    from ...config import GRAPH_BACKEND
+    if GRAPH_BACKEND == "hydradb":
+        from ...storage.hydradb_graph import open_hydradb_graph
+        graph = await open_hydradb_graph()
+        try:
+            yield graph
+        finally:
+            await graph.close()
+        return
     if isinstance(primary, SqliteVecMemoryStorage):
         graph = GraphStorage(primary.db_path)
     elif isinstance(primary, MilvusMemoryStorage):
@@ -91,7 +100,9 @@ async def _rebuild(server: Any, dry_run: bool, report: dict) -> None:
         if isinstance(graph, MilvusGraphStorage) and await _confines_store(graph):
             store_of = {m.content_hash: store for m, store in rows}
         snapshot = await graph.get_edge_snapshot()
-        key = (lambda name: name) if isinstance(graph, GraphStorage) else _entity_key
+        # Milvus hashes entity names into the edge key. SQLite and HydraDB
+        # store the surface name, so the rebuild plan must use that same key.
+        key = _entity_key if isinstance(graph, MilvusGraphStorage) else (lambda name: name)
         plan = EntityRebuildPlan(snapshot, entity_key=key, store_of=store_of)
         await plan.build(memories)
         report.update(plan.describe())

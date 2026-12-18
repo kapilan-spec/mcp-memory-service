@@ -42,11 +42,25 @@ async def get_graph_storage() -> Optional[GraphStorage]:
 
     Graph operations are available for SQLite-based backends
     (sqlite_vec and hybrid) and Milvus backend. Cloudflare backend
-    does not support graph traversal.
+    does not support graph traversal unless MCP_GRAPH_BACKEND=hydradb,
+    which stores the association graph in HydraDB for any memory backend.
 
     Returns:
-        GraphStorage or MilvusGraphStorage instance if backend supports it, None otherwise
+        GraphStorage, MilvusGraphStorage, or HydraDBGraphStorage, or None
     """
+    from ...config import GRAPH_BACKEND
+
+    if GRAPH_BACKEND == "hydradb":
+        try:
+            from ...storage.hydradb_graph import open_hydradb_graph
+            return await open_hydradb_graph()
+        except Exception as exc:
+            logger.error(
+                "Failed to initialize HydraDBGraphStorage: %s",
+                _sanitize_log_value(exc),
+            )
+            return None
+
     if STORAGE_BACKEND in ['sqlite_vec', 'hybrid']:
         try:
             return GraphStorage(SQLITE_VEC_PATH)
