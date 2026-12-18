@@ -776,6 +776,39 @@ sqlite3 ~/.local/share/mcp-memory-service/memory.db \
    AND (content_hash IS NULL OR metadata IS NULL);"
 ```
 
+## HydraDB graph backend
+
+`MCP_GRAPH_BACKEND=hydradb` keeps memories where they already are (sqlite-vec,
+hybrid, cloudflare, or milvus) and stores the association and entity graph in
+HydraDB. The driver is the optional `hydradb` extra (`neo4j`). Unset, or
+`default`, leaves the existing SQLite or Milvus graph in place.
+
+```bash
+pip install 'mcp-memory-service[hydradb]'
+export MCP_GRAPH_BACKEND=hydradb
+export MCP_HYDRADB_URI=bolt://localhost:7687
+export MCP_HYDRADB_TOKEN=          # empty when the server has no auth
+export MCP_HYDRADB_DATABASE=default
+```
+
+HydraDB accepts Bolt and its own OpenCypher subset: one directed relationship
+type per hop, caller-supplied non-negative integer node ids, auto-commit
+statements, and property projections. This backend does not send explicit
+transactions, undirected patterns, `RETURN *`, `IN`, or `IS NULL`. Traversal
+(`find_connected`, shortest path, subgraph, transitive closure, common
+neighbors) walks one hop at a time in the process, so hop limits, `as_of`, and
+store filters match the SQLite graph.
+
+Each edge carries a `store` property. Writes stamp the `store` passed to
+`HydraDBGraphStorage` (default `default`), unless `metadata["store"]` is a
+non-empty string.
+`list_entities`, `find_memories_by_entity`, `get_entities_for_memory`,
+`get_entity_profile`, and `common_neighbors` honor a named store. `None` and
+`"all"` read every store. This is the edge's own property, not a join back to
+the `memories` table.
+
+Do not log `MCP_HYDRADB_TOKEN`. Logged URIs drop userinfo.
+
 ## References
 
 - **Issue #279**: [Graph Database Architecture for Memory Associations](https://github.com/doobidoo/mcp-memory-service/issues/279)

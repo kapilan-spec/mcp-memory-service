@@ -60,6 +60,27 @@ TYPED_EDGES_ENABLED = os.getenv(
 ).lower() == 'true'
 logger.info("Typed edge inference enabled: %s", TYPED_EDGES_ENABLED)
 
+# Which database answers graph traversal. ``default`` keeps the backend that
+# matches the memory store (SQLite for sqlite_vec/hybrid, Milvus for milvus,
+# none for cloudflare). ``hydradb`` sends the association and entity graph to
+# a HydraDB Bolt server instead, for any memory backend.
+GRAPH_BACKEND = os.getenv("MCP_GRAPH_BACKEND", "default").lower()
+_VALID_GRAPH_BACKENDS = ("default", "hydradb")
+if GRAPH_BACKEND not in _VALID_GRAPH_BACKENDS:
+    logger.warning(
+        "Invalid graph backend: %s, must be one of %s. Using default 'default'",
+        _sanitize_log_value(GRAPH_BACKEND),
+        _VALID_GRAPH_BACKENDS,
+    )
+    GRAPH_BACKEND = "default"
+logger.info("Graph backend: %s", GRAPH_BACKEND)
+
+# Bolt endpoint for MCP_GRAPH_BACKEND=hydradb. The token is a secret: nothing
+# in this module logs it. An empty token means the server expects no auth.
+HYDRADB_URI = os.getenv("MCP_HYDRADB_URI", "bolt://localhost:7687")
+HYDRADB_TOKEN = os.getenv("MCP_HYDRADB_TOKEN", "")
+HYDRADB_DATABASE = os.getenv("MCP_HYDRADB_DATABASE", "default")
+
 # =============================================================================
 # End Graph Database Configuration
 # =============================================================================

@@ -1228,8 +1228,12 @@ class MilvusMemoryStorage(MemoryStorage):
     # Stored as an instance attribute (_graph_storage) via _get_graph_storage().
 
     async def _get_graph_storage(self):
-        """Get or create a cached MilvusGraphStorage instance (thread-safe)."""
-        from .milvus_graph import MilvusGraphStorage
+        """Get or create a cached graph instance (thread-safe).
+
+        MCP_GRAPH_BACKEND=hydradb uses HydraDB for edges. Otherwise the
+        edges stay in the Milvus association collection.
+        """
+        from ..config import GRAPH_BACKEND
 
         # Fast path: already initialized
         if getattr(self, "_graph_storage", None) is not None:
@@ -1241,12 +1245,17 @@ class MilvusMemoryStorage(MemoryStorage):
             if getattr(self, "_graph_storage", None) is not None:
                 return self._graph_storage
 
-            graph = MilvusGraphStorage(
-                uri=self.uri,
-                token=self.token,
-                collection_name=self.collection_name,
-            )
-            await graph.initialize()
+            if GRAPH_BACKEND == "hydradb":
+                from .hydradb_graph import open_hydradb_graph
+                graph = await open_hydradb_graph()
+            else:
+                from .milvus_graph import MilvusGraphStorage
+                graph = MilvusGraphStorage(
+                    uri=self.uri,
+                    token=self.token,
+                    collection_name=self.collection_name,
+                )
+                await graph.initialize()
             self._graph_storage = graph
             return graph
 

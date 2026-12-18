@@ -150,6 +150,36 @@ def _get_or_create_memory_service(storage: MemoryStorage) -> MemoryService:
 
     return memory_service
 
+async def _cached_hydradb_graph_service(cache_lock: asyncio.Lock):
+    """Return a cached GraphService backed by HydraDB, or None if Bolt is down."""
+    from .config import HYDRADB_DATABASE, HYDRADB_URI
+    from .storage.hydradb_graph import _public_uri, open_hydradb_graph
+
+    cache_key = f"hydradb:{_public_uri(HYDRADB_URI)}:{HYDRADB_DATABASE}"
+    async with cache_lock:
+        graph_storage = _GRAPH_STORAGE_CACHE.get(cache_key)
+        if graph_storage is None:
+            try:
+                graph_storage = await open_hydradb_graph()
+                _GRAPH_STORAGE_CACHE[cache_key] = graph_storage
+                logger.info("HydraDBGraphStorage initialized and cached")
+            except Exception as exc:
+                logger.warning(
+                    "HydraDBGraphStorage initialization failed (graph tools disabled): %s",
+                    _sanitize_log_value(exc),
+                )
+                return None
+        gs_id = id(graph_storage)
+        cached = _GRAPH_SERVICE_CACHE.get(gs_id)
+        if cached is not None:
+            logger.info("GraphService Cache HIT — reusing instance")
+            return cached
+        service = GraphService(graph_storage)
+        _GRAPH_SERVICE_CACHE[gs_id] = service
+        logger.info("Cached GraphService instance (hydradb)")
+        return service
+
+
 def _log_cache_performance(start_time: float) -> None:
     """
     Log comprehensive cache performance statistics.
@@ -236,9 +266,13 @@ async def mcp_server_lifespan(server: FastMCP) -> AsyncIterator[MCPServerContext
         memory_service = _get_or_create_memory_service(storage)
         _log_cache_performance(start_time)
 
-    # Initialize graph service with caching (supports SQLite-based and Milvus backends)
+    # Initialize graph service with caching (supports SQLite-based and Milvus backends).
+    # MCP_GRAPH_BACKEND=hydradb replaces that graph for every memory backend.
     graph_service = None
-    if STORAGE_BACKEND in ('sqlite_vec', 'hybrid'):
+    from .config import GRAPH_BACKEND
+    if GRAPH_BACKEND == "hydradb":
+        graph_service = await _cached_hydradb_graph_service(cache_lock)
+    elif STORAGE_BACKEND in ('sqlite_vec', 'hybrid'):
         async with cache_lock:
             if SQLITE_VEC_PATH in _GRAPH_STORAGE_CACHE:
                 graph_storage = _GRAPH_STORAGE_CACHE[SQLITE_VEC_PATH]

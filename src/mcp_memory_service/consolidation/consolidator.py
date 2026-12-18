@@ -329,9 +329,18 @@ class DreamInspiredConsolidator:
         """Initialize graph storage with appropriate backend.
 
         Supports SQLite-vec, Hybrid (via SQLite primary), and Milvus backends.
-        Cloudflare-only backend does not support graph storage.
+        Cloudflare-only backend does not support graph storage unless
+        MCP_GRAPH_BACKEND=hydradb, which is checked first.
         """
         try:
+            from ..config import GRAPH_BACKEND
+            if GRAPH_BACKEND == "hydradb":
+                from ..storage.hydradb_graph import open_hydradb_graph
+                self.graph_storage = await open_hydradb_graph()
+                self.logger.info("Initialized HydraDBGraphStorage for consolidation")
+                self.logger.info("Graph storage mode: %s", GRAPH_STORAGE_MODE)
+                return
+
             # Try to get db_path from storage backend
             # Hybrid backend: storage.primary.db_path
             # SQLite-vec backend: storage.db_path
